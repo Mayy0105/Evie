@@ -1,0 +1,341 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "A user-owned review category (e.g., Books, Movies, Manga, Anime, Restaurants, or custom) containing subcategories and a default pointwise section heading.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the category.",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "slug": {
+          "type": "string",
+          "description": "URL-safe identifier slug for the category.",
+          "minLength": 1,
+          "maxLength": 50,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "defaultPointwiseTitle": {
+          "type": "string",
+          "description": "Default heading for pointwise notes in this category (e.g., Favorite Quotes, Dishes I Liked).",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "subcategories": {
+          "type": "array",
+          "description": "Bounded list (max 30) of subcategory names within this category."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the category was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the category was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "slug",
+        "defaultPointwiseTitle",
+        "subcategories",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A personal review entry with cover image, star rating, category, subcategory, and written reflection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Document ID of the parent Category.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subcategory": {
+          "type": "string",
+          "description": "Subcategory shelf name inside the category.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "description": "Name of the book, movie, manga, anime, restaurant, or item.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "creator": {
+          "type": "string",
+          "description": "Author, director, mangaka, studio, or neighborhood.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "year": {
+          "type": "string",
+          "description": "Release year or visit year.",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating from 0 to 5 in 0.5 increments."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short one-line takeaway shown on cover cards.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "reviewText": {
+          "type": "string",
+          "description": "Full written review prose.",
+          "minLength": 0,
+          "maxLength": 10000
+        },
+        "coverUrl": {
+          "type": "string",
+          "description": "Cover artwork URL or bundled asset path.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "coverTone": {
+          "type": "string",
+          "description": "Fallback editorial cover tone identifier.",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "pointwiseTitle": {
+          "type": "string",
+          "description": "Heading for the pointwise highlights section.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "favorite": {
+          "type": "boolean",
+          "description": "Whether the review is bookmarked as a favorite."
+        },
+        "timeMinutes": {
+          "type": "number",
+          "description": "Reading, viewing, or visit duration in minutes (0 to 100000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "categoryId",
+        "subcategory",
+        "title",
+        "creator",
+        "year",
+        "rating",
+        "summary",
+        "reviewText",
+        "coverUrl",
+        "coverTone",
+        "pointwiseTitle",
+        "favorite",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PointwiseItem": {
+      "title": "PointwiseItem",
+      "description": "A single pointwise entry (quote, dish liked, scene, or takeaway) attached to a review.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reviewId": {
+          "type": "string",
+          "description": "Document ID of the parent Review.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "description": "The quote, dish name, or pointwise observation.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional attribution, page number, character, or flavor note.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "order": {
+          "type": "number",
+          "description": "Display order index within the pointwise list."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the pointwise item was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the pointwise item was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "reviewId",
+        "text",
+        "note",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "An Up Next wishlist entry for a book, movie, manga, anime, restaurant, or custom category item with cover art, priority, and quick note.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Document ID of the parent Category.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subcategory": {
+          "type": "string",
+          "description": "Optional subcategory shelf name inside the category.",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the book, movie, manga, anime, restaurant, or item to try next.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "creator": {
+          "type": "string",
+          "description": "Author, director, mangaka, studio, or neighborhood.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "coverUrl": {
+          "type": "string",
+          "description": "Cover artwork URL, bundled asset path, or local cover reference.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "coverTone": {
+          "type": "string",
+          "description": "Fallback editorial cover tone identifier.",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "priority": {
+          "type": "string",
+          "description": "Queue priority level.",
+          "enum": ["high", "medium", "low"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Short note explaining why the user wants to read, watch, or visit this item.",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wishlist item was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the wishlist item was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "categoryId",
+        "subcategory",
+        "title",
+        "creator",
+        "coverUrl",
+        "coverTone",
+        "priority",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": {
+        "$ref": "#/entities/Category"
+      },
+      "description": "User-owned review categories and their subcategory shelves."
+    },
+    "/users/{userId}/reviews/{reviewId}": {
+      "schema": {
+        "$ref": "#/entities/Review"
+      },
+      "description": "User-owned review entries with cover art, ratings, and prose."
+    },
+    "/users/{userId}/reviews/{reviewId}/points/{pointId}": {
+      "schema": {
+        "$ref": "#/entities/PointwiseItem"
+      },
+      "description": "Pointwise highlights (quotes, favorite dishes, scenes) scoped to a parent review."
+    },
+    "/users/{userId}/wishlist/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/WishlistItem"
+      },
+      "description": "User-owned Up Next wishlist entries across all categories."
+    }
+  }
+}

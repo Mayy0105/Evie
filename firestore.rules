@@ -1,0 +1,473 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidCategory(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'slug',
+          'defaultPointwiseTitle',
+          'subcategories',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'slug',
+          'defaultPointwiseTitle',
+          'subcategories',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 50 &&
+        data.slug is string &&
+        data.slug.size() >= 1 &&
+        data.slug.size() <= 50 &&
+        data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.defaultPointwiseTitle is string &&
+        data.defaultPointwiseTitle.size() >= 1 &&
+        data.defaultPointwiseTitle.size() <= 60 &&
+        data.subcategories is list &&
+        data.subcategories.size() <= 30 &&
+        (data.subcategories.size() == 0 ||
+          (data.subcategories[0] is string &&
+            data.subcategories[0].size() >= 1 &&
+            data.subcategories[0].size() <= 60)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'categoryId',
+          'subcategory',
+          'title',
+          'creator',
+          'year',
+          'rating',
+          'summary',
+          'reviewText',
+          'coverUrl',
+          'coverTone',
+          'pointwiseTitle',
+          'favorite',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'categoryId',
+          'subcategory',
+          'title',
+          'creator',
+          'year',
+          'rating',
+          'summary',
+          'reviewText',
+          'coverUrl',
+          'coverTone',
+          'pointwiseTitle',
+          'favorite',
+          'timeMinutes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        isValidId(data.categoryId) &&
+        data.subcategory is string &&
+        data.subcategory.size() <= 60 &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.creator is string &&
+        data.creator.size() <= 120 &&
+        data.year is string &&
+        data.year.size() <= 20 &&
+        data.rating is number &&
+        data.rating >= 0 &&
+        data.rating <= 5 &&
+        data.summary is string &&
+        data.summary.size() <= 300 &&
+        data.reviewText is string &&
+        data.reviewText.size() <= 10000 &&
+        data.coverUrl is string &&
+        data.coverUrl.size() <= 500 &&
+        data.coverTone is string &&
+        data.coverTone.size() <= 30 &&
+        data.pointwiseTitle is string &&
+        data.pointwiseTitle.size() >= 1 &&
+        data.pointwiseTitle.size() <= 60 &&
+        data.favorite is bool &&
+        (!('timeMinutes' in data) || (data.timeMinutes is number && data.timeMinutes >= 0 && data.timeMinutes <= 100000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPoint(data, userId, reviewId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'reviewId',
+          'text',
+          'note',
+          'order',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'reviewId',
+          'text',
+          'note',
+          'order',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        data.reviewId is string &&
+        data.reviewId == reviewId &&
+        isValidId(data.reviewId) &&
+        data.text is string &&
+        data.text.size() >= 1 &&
+        data.text.size() <= 1000 &&
+        data.note is string &&
+        data.note.size() <= 300 &&
+        data.order is number &&
+        data.order >= 0 &&
+        data.order <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function parentReviewOwnedByUser(userId, reviewId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/reviews/$(reviewId)) &&
+        get(/databases/$(database)/documents/users/$(userId)/reviews/$(reviewId)).data.ownerId == request.auth.uid;
+    }
+
+    function parentReviewOwnedAfterBatch(userId, reviewId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/reviews/$(reviewId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)/reviews/$(reviewId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidWishlistItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'categoryId',
+          'subcategory',
+          'title',
+          'creator',
+          'coverUrl',
+          'coverTone',
+          'priority',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'categoryId',
+          'subcategory',
+          'title',
+          'creator',
+          'coverUrl',
+          'coverTone',
+          'priority',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.ownerId) &&
+        isValidId(data.categoryId) &&
+        data.subcategory is string &&
+        data.subcategory.size() <= 60 &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 140 &&
+        data.creator is string &&
+        data.creator.size() <= 120 &&
+        data.coverUrl is string &&
+        data.coverUrl.size() <= 500 &&
+        data.coverTone is string &&
+        data.coverTone.size() <= 30 &&
+        data.priority is string &&
+        data.priority in ['high', 'medium', 'low'] &&
+        data.note is string &&
+        data.note.size() <= 400 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Categories Collection ---
+    match /users/{userId}/categories/{categoryId} {
+      allow get: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(categoryId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(categoryId) &&
+        isValidCategory(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(categoryId) &&
+        isValidCategory(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Full category update
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'defaultPointwiseTitle', 'subcategories', 'updatedAt']) ||
+          // Action: Add or update subcategories
+          incoming().diff(existing()).affectedKeys().hasOnly(['subcategories', 'updatedAt'])
+        );
+
+      allow delete: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(categoryId) &&
+        existing().ownerId == request.auth.uid;
+    }
+
+    // --- Reviews Collection ---
+    match /users/{userId}/reviews/{reviewId} {
+      allow get: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(reviewId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(reviewId) &&
+        isValidReview(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(reviewId) &&
+        isValidReview(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Edit full review details
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'categoryId',
+              'subcategory',
+              'title',
+              'creator',
+              'year',
+              'rating',
+              'summary',
+              'reviewText',
+              'coverUrl',
+              'coverTone',
+              'pointwiseTitle',
+              'favorite',
+              'timeMinutes',
+              'updatedAt'
+            ]) &&
+            exists(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)) &&
+            get(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)).data.ownerId == request.auth.uid
+          ) ||
+          // Action: Quick star rating update
+          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'updatedAt']) ||
+          // Action: Favorite toggle
+          incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+          // Action: Update cover art
+          incoming().diff(existing()).affectedKeys().hasOnly(['coverUrl', 'coverTone', 'updatedAt']) ||
+          // Action: Update review prose and summary
+          incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'reviewText', 'updatedAt']) ||
+          // Action: Rename pointwise section heading
+          incoming().diff(existing()).affectedKeys().hasOnly(['pointwiseTitle', 'updatedAt'])
+        );
+
+      allow delete: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(reviewId) &&
+        existing().ownerId == request.auth.uid;
+
+      // --- Pointwise Subcollection (Quotes, Dishes, Scenes) ---
+      match /points/{pointId} {
+        allow get: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reviewId) &&
+          isValidId(pointId) &&
+          existing().ownerId == request.auth.uid &&
+          existing().reviewId == reviewId &&
+          parentReviewOwnedByUser(userId, reviewId);
+
+        allow list: if isOwner(userId) &&
+          existing().ownerId == request.auth.uid &&
+          existing().reviewId == reviewId &&
+          parentReviewOwnedByUser(userId, reviewId);
+
+        allow create: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reviewId) &&
+          isValidId(pointId) &&
+          isValidPoint(incoming(), userId, reviewId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentReviewOwnedAfterBatch(userId, reviewId);
+
+        allow update: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reviewId) &&
+          isValidId(pointId) &&
+          isValidPoint(incoming(), userId, reviewId) &&
+          existing().ownerId == request.auth.uid &&
+          existing().reviewId == reviewId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().reviewId == existing().reviewId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          parentReviewOwnedByUser(userId, reviewId) &&
+          (
+            // Action: Edit point text and note
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'note', 'updatedAt']) ||
+            // Action: Reorder point
+            incoming().diff(existing()).affectedKeys().hasOnly(['order', 'updatedAt']) ||
+            // Action: Full point update
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'note', 'order', 'updatedAt'])
+          );
+
+        allow delete: if isVerified() &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(reviewId) &&
+          isValidId(pointId) &&
+          existing().ownerId == request.auth.uid &&
+          existing().reviewId == reviewId &&
+          parentReviewOwnedByUser(userId, reviewId);
+      }
+    }
+
+    // --- Up Next Wishlist Collection ---
+    match /users/{userId}/wishlist/{itemId} {
+      allow get: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(itemId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId) &&
+        existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(itemId) &&
+        isValidWishlistItem(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)) &&
+        getAfter(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(itemId) &&
+        isValidWishlistItem(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Edit wishlist item details
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'categoryId',
+              'subcategory',
+              'title',
+              'creator',
+              'coverUrl',
+              'coverTone',
+              'priority',
+              'note',
+              'updatedAt'
+            ]) &&
+            exists(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)) &&
+            get(/databases/$(database)/documents/users/$(userId)/categories/$(incoming().categoryId)).data.ownerId == request.auth.uid
+          ) ||
+          // Action: Quick priority change
+          incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt'])
+        );
+
+      allow delete: if isVerified() &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(itemId) &&
+        existing().ownerId == request.auth.uid;
+    }
+  }
+}

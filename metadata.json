@@ -1,0 +1,6 @@
+{
+  "name": "Folio",
+  "description": "Personal review journal for books, movies, manga, anime, restaurants, and custom categories with cover pages, star ratings, and pointwise highlights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
